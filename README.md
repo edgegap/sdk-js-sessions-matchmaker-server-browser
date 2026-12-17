@@ -15,6 +15,7 @@ TypeScript SDK for [Edgegap Matchmaking](https://docs.edgegap.com/learn/matchmak
 
 ## Contents
 
+- [Set up with the API](#set-up-with-the-api)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Verified sources](#verified-sources)
@@ -25,9 +26,34 @@ TypeScript SDK for [Edgegap Matchmaking](https://docs.edgegap.com/learn/matchmak
 - [Contributing](#contributing)
 - [License](#license)
 
+## Set up with the API
+
+Create the Matchmaker (and optionally a Server Browser) with the Edgegap API instead of the dashboard. Create an API token under **Account > API tokens**, then run the script from this repository (Node.js 22 or later). It reuses an instance with the same name, starts it, and prints the URL and token for `baseUrl` and `authToken`. Nothing is written to disk.
+
+```sh
+export EDGEGAP_API_TOKEN="token <your API token>"
+node scripts/edgegap-setup.mjs --name my-game --app my-game-server --app-version 20261216-1200
+# --only matchmaker | server-browser   limit to one service
+# --delete                             stop and remove the instances
+```
+
+The script creates the instances on the free tier from [`scripts/configs/matchmaker.json`](scripts/configs/matchmaker.json) (profile `advanced-example`, the one the integration tests use) and [`scripts/configs/server-browser.json`](scripts/configs/server-browser.json). Edit the profile there to match your game. Free tier instances run for 3 hours, and an organization can hold 3 Matchmakers: run the script again to start one again.
+
+The same calls with curl (the Matchmaker lives under `matchmaking`, the Server Browser under `server-browser`):
+
+```sh
+API=https://api.edgegap.com/v3/managed-services/matchmaking/instances
+curl -X POST "$API" -H "authorization: $EDGEGAP_API_TOKEN" -H "content-type: application/json" \
+  -d '{"name":"my-game","tier":"free","location":null,"service_version":"3.3.3","config":{...}}'   # config: scripts/configs/matchmaker.json
+curl -X POST "$API/<id>/start" -H "authorization: $EDGEGAP_API_TOKEN"
+curl "$API/<id>/access" -H "authorization: $EDGEGAP_API_TOKEN"   # {"url": "...", "token": "..."}
+```
+
+A Server Browser's `/access` returns `client_token` and `server_token` instead of `token`. To remove an instance, call `/<id>/stop`, wait until its status is `stopped`, then `DELETE` it. Prefer the dashboard? Create the Matchmaker there and copy its URL and token.
+
 ## Requirements
 
-- **Edgegap:** a [Matchmaker](https://docs.edgegap.com/learn/matchmaking/matchmaker-in-depth) with its URL and auth token, and an app version whose game port uses the `WS` protocol with TLS upgrade enabled, so browsers can connect.
+- **Edgegap:** a [Matchmaker](https://docs.edgegap.com/learn/matchmaking/matchmaker-in-depth) with its URL and auth token (see [Set up with the API](#set-up-with-the-api)), and an app version whose game port uses the `WS` protocol with TLS upgrade enabled, so browsers can connect.
 - **Browsers:** any evergreen browser. The page origin must be listed in the Matchmaker's `allowed_cors_origins` (see [CORS](#cors)).
 - **Servers:** Node.js 22 or later, Bun, or Deno. The SDK needs the global `fetch` and `AbortController`.
 - **TypeScript (optional):** types ship with the package, no `@types` package needed.
@@ -455,7 +481,7 @@ npm ci
 
 ### Integration tests
 
-Integration tests run against a Matchmaker using the advanced example profile, and are skipped unless these variables are set:
+Integration tests run against a Matchmaker using the advanced example profile (`node scripts/edgegap-setup.mjs --only matchmaker` creates one and prints the values below), and are skipped unless these variables are set:
 
 | Variable | Description |
 | --- | --- |
